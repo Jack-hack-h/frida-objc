@@ -38,6 +38,7 @@ function Runtime() {
     let cachedNSNull = null;
     let cachedNSNullInstance = null;
     let singularTypeById = null;
+    let modifiers = null;
 
     try {
         tryInitialize();
@@ -854,7 +855,8 @@ function Runtime() {
                     method = {
                         sel: sel,
                         types: details.types,
-                        wrapper: null
+                        wrapper: null,
+                        kind
                     };
                 }
             }
@@ -867,7 +869,8 @@ function Runtime() {
                     method = {
                         sel: sel,
                         handle: methodHandle,
-                        wrapper: null
+                        wrapper: null,
+                        kind
                     };
                 } else {
                     if (isClass() || kind !== '-' || name === "forwardingTargetForSelector:" || name === "methodSignatureForSelector:") {
@@ -901,7 +904,8 @@ function Runtime() {
                     method = {
                         sel,
                         types,
-                        wrapper: null
+                        wrapper: null,
+                        kind
                     };
                 }
             }
@@ -1911,6 +1915,13 @@ function Runtime() {
 
         m.types = types;
 
+        Object.defineProperty(m, 'symbol', {
+            enumerable: true,
+            get() {
+                return `${method.kind}[${owner.$className} ${selectorAsString(sel)}]`;
+            }
+        });
+
         m.clone = function (options) {
             return makeMethodInvocationWrapper(method, owner, superSpecifier, options);
         };
@@ -2291,6 +2302,8 @@ function Runtime() {
         } else if (id === '^') {
             readType(cursor);
             return singularTypeById['?'];
+        } else if (modifiers.has(id)) {
+            return readType(cursor);
         } else {
             throw new Error("Unable to handle type " + id);
         }
@@ -2669,6 +2682,19 @@ function Runtime() {
     }
 
     const longBits = (pointerSize == 8 && Process.platform !== 'windows') ? 64 : 32;
+
+    modifiers = new Set([
+      'j', // complex
+      'A', // atomic
+      'r', // const
+      'n', // in
+      'N', // inout
+      'o', // out
+      'O', // by copy
+      'R', // by ref
+      'V', // one way
+      '+'  // GNU register
+    ]);
 
     singularTypeById = {
         'c': {
